@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GenAI Engineering Lab</title>
+<style>
+:root{--bg:#f5f7ff;--c:#0891b2;--b:#2563eb;--v:#7c3aed;--t:#0f172a;--m:#566083;--g:rgba(255,255,255,.72);--bd:rgba(99,102,241,.28)}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--t);font:16px/1.6 "Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+#fx{position:fixed;inset:0;z-index:0;pointer-events:none}
+#glow{position:fixed;width:360px;height:360px;border-radius:50%;pointer-events:none;z-index:1;background:radial-gradient(circle,rgba(139,92,246,.18),transparent 65%);transform:translate(-50%,-50%)}
+#hero{position:relative;z-index:2;min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;overflow:hidden;
+background:linear-gradient(rgba(8,145,178,.09) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,rgba(8,145,178,.09) 1px,transparent 1px) 0 0/48px 48px}
+#hero h1{font-size:clamp(2rem,6vw,4.4rem);letter-spacing:.04em;line-height:1.1;background:linear-gradient(90deg,var(--c),var(--v),var(--c));background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 6s linear infinite}
+@keyframes sh{to{background-position:200%}}
+#hero p{color:var(--m);margin:14px 0 26px}
+.brain{width:min(300px,70vw);margin:0 auto 10px;perspective:700px}
+.brain svg{width:100%;animation:spin 14s linear infinite;transform-style:preserve-3d}
+@keyframes spin{from{transform:rotateY(-25deg)}50%{transform:rotateY(25deg)}to{transform:rotateY(-25deg)}}
+.ring{fill:none;stroke:var(--c);stroke-width:1.5;opacity:.5;transform-origin:150px 110px;animation:rg 6s ease-in-out infinite}
+.ring.r2{animation-delay:2s;stroke:var(--v)}
+@keyframes rg{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.5);opacity:0}}
+.scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--c),transparent);box-shadow:0 0 18px var(--c);animation:sc 5s linear infinite}
+@keyframes sc{from{top:0}to{top:100%}}
+.btn{background:linear-gradient(135deg,var(--b),var(--v));color:#fff;border:0;border-radius:10px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer;transition:box-shadow .2s,transform .2s}
+.btn:hover{box-shadow:0 0 24px var(--v);transform:translateY(-2px)}
+.btn.ghost{background:#fff;color:var(--t);border:1px solid var(--c)}.btn.ghost:hover{background:#ecfeff}
+.btn:disabled{opacity:.35;cursor:default;transform:none;box-shadow:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+#app{display:none;position:relative;z-index:2}
+#side{position:fixed;left:0;top:0;bottom:0;width:260px;padding:16px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-right:1px solid var(--bd);overflow:auto;z-index:5}
+#side h2{font-size:1rem;color:var(--c);margin-bottom:8px}
+.bar{height:6px;background:rgba(15,23,42,.1);border-radius:9px;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c),var(--v));transition:width .6s}
+#side a{display:flex;gap:8px;padding:8px 10px;border-radius:8px;color:var(--m);text-decoration:none;font-size:.9rem;cursor:pointer;border:1px solid transparent}
+#side a:hover{color:var(--t);border-color:var(--bd)}
+#side a.on{color:var(--t);background:var(--g);border-color:var(--c);box-shadow:0 0 12px rgba(34,211,238,.25)}
+#side a.done::after{content:"\2713";margin-left:auto;color:var(--c)}
+main{margin-left:260px;padding:32px clamp(16px,4vw,56px) 90px;max-width:1000px}
+.panel{background:var(--g);border:1px solid var(--bd);border-radius:16px;padding:20px;margin:18px 0;backdrop-filter:blur(10px)}
+.panel h3{color:var(--c);margin-bottom:8px;font-size:1.05rem}
+h2.ct{font-size:clamp(1.6rem,4vw,2.4rem);margin-bottom:4px}
+.intro{color:var(--m)}
+pre{background:#eef2ff;border:1px solid var(--bd);border-radius:10px;padding:14px;overflow:auto;font:13px/1.5 Consolas,monospace;color:#1e2a5a}
+ul{padding-left:20px}li{margin:4px 0}
+input,textarea{width:100%;background:#fff;border:1px solid var(--bd);color:var(--t);border-radius:8px;padding:10px;font:inherit;margin:6px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.node{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;background:#fff;transition:.3s}
+.node.lit{border-color:var(--c);box-shadow:0 0 16px rgba(8,145,178,.55);color:var(--t);transform:translateY(-3px)}
+.arrow{color:var(--m);animation:ar 1.2s ease-in-out infinite}@keyframes ar{50%{color:var(--c);transform:translateX(4px)}}
+.stage{position:relative;padding:14px 4px}
+.pk{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 16px var(--c),0 0 34px var(--v);transition:left .7s ease,top .7s ease;pointer-events:none;z-index:2}
+.cap{min-height:1.6em;color:var(--c);font-weight:600;margin-top:6px}
+.tok{display:inline-block;padding:3px 8px;margin:3px;border-radius:6px;border:1px solid var(--v);background:rgba(139,92,246,.15)}
+.note{font-size:.82rem;color:#b45309}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:26px}
+.hit{padding:10px;border:1px solid var(--bd);border-radius:10px;margin:6px 0}
+.mt{height:14px;background:rgba(15,23,42,.1);border-radius:9px;overflow:hidden}.mt i{display:block;height:100%;background:var(--c);width:0;transition:.3s}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;background:var(--g);border:1px solid var(--bd);color:var(--t);padding:10px;border-radius:8px;cursor:pointer;font:inherit}
+.opt.ok{border-color:#34d399;background:rgba(52,211,153,.15)}.opt.no{border-color:#f87171;background:rgba(248,113,113,.15)}
+#top,#fs{position:fixed;right:16px;z-index:6;width:42px;height:42px;border-radius:50%;border:1px solid var(--bd);background:rgba(255,255,255,.95);color:var(--c);cursor:pointer}
+#top{bottom:16px}#fs{bottom:66px}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 60% 40% at 15% -5%,rgba(8,145,178,.14),transparent 70%),radial-gradient(ellipse 50% 45% at 90% 0,rgba(124,58,237,.14),transparent 70%),linear-gradient(180deg,#ffffff,#eef2ff 80%)}
+.panel{position:relative;overflow:hidden;box-shadow:0 14px 40px rgba(60,70,140,.14),inset 0 1px 0 #fff}
+.panel::before{content:"";position:absolute;inset:0 0 auto 0;height:45%;background:linear-gradient(180deg,rgba(255,255,255,.7),transparent);pointer-events:none}
+.teach{display:flex;gap:16px;align-items:flex-start;border-color:rgba(34,211,238,.5)}
+.av{flex:none;width:92px;height:116px;border-radius:14px;background:radial-gradient(circle at 50% 30%,rgba(34,211,238,.35),#02030a 75%);border:1px solid var(--c);position:relative}
+.av::after{content:"";position:absolute;left:0;right:0;height:2px;background:var(--c);box-shadow:0 0 10px var(--c);animation:sc 3s linear infinite}
+#tc{min-height:4.6em;margin:6px 0}
+details{border:1px solid var(--bd);border-radius:10px;padding:8px 12px;margin:6px 0}summary{cursor:pointer;color:var(--c)}
+.journey{margin:26px auto 0;max-width:560px;text-align:left;background:var(--g);border:1px solid var(--bd);border-radius:14px;padding:14px;backdrop-filter:blur(10px)}
+.dots{display:flex;gap:6px;margin:8px 0}.dots i{flex:1;height:8px;border-radius:4px;background:rgba(15,23,42,.12)}.dots i.d{background:linear-gradient(90deg,var(--c),var(--v));box-shadow:0 0 8px var(--c)}
+.sk{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;font-size:.8rem;color:var(--m)}
+#toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-80px);z-index:9;background:#fff;border:1px solid var(--c);color:var(--t);padding:10px 18px;border-radius:12px;box-shadow:0 0 30px var(--c);transition:transform .5s}#toast.on{transform:translate(-50%,0)}
+@media(max-width:800px){.teach{flex-direction:column}.sk{grid-template-columns:110px 1fr}}
+.fade{animation:fi .5s both}@keyframes fi{from{opacity:0;transform:translateY(10px)}}
+#menu{display:none}
+@media(max-width:800px){#side{transform:translateX(-100%);transition:.3s;width:78vw}#side.open{transform:none}main{margin-left:0;padding-top:64px}
+#menu{display:block;position:fixed;top:10px;left:10px;z-index:7}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style></head><body>
+<canvas id="fx"></canvas><div id="glow"></div>
+
+<section id="hero">
+<div class="scan"></div>
+<div>
+<div class="brain"><svg viewBox="0 0 300 220" aria-label="Animated neural brain">
+<circle class="ring" cx="150" cy="110" r="70"/><circle class="ring r2" cx="150" cy="110" r="70"/>
+<g id="bn" stroke="#0891b2" stroke-opacity=".5" fill="#8b5cf6"></g></svg></div>
+<h1>Welcome to the GenAI Engineering Lab</h1>
+<p>From Python Developer to GenAI Engineer &ndash; Understand, Build, Deploy.</p>
+<button class="btn" id="enter">ENTER THE AI LAB</button><div class="journey" id="jr"></div>
+</div></section>
+
+<div id="toast" role="status"></div><div id="app">
+<button class="btn ghost" id="menu" aria-label="Menu">Menu</button>
+<nav id="side"><h2>GenAI Engineering Lab</h2><div class="bar"><i id="pb"></i></div><div id="pct" class="intro" style="margin-bottom:10px"></div><div id="links"></div></nav>
+<main id="main"></main>
+<button id="fs" title="Presentation mode" aria-label="Full screen">[ ]</button>
+<button id="top" title="Back to top" aria-label="Back to top">^</button>
+</div>
+
+<script>
+/* ===== Helpers & state ===== */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let done=store.get('gai-done',{}), cur=store.get('gai-cur',0);
+const sleep=ms=>new Promise(r=>setTimeout(r,reduce?10:ms));
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ===== Chapter content ===== */
+const CH=[
+{t:'Large Language Models',intro:'Software that learned to continue text.',
+p:['A <b>Large Language Model</b> is a neural network trained on huge amounts of text to predict the next token. <b>Generative AI</b> means models that create new content (text, images, code) instead of only classifying data.','Most LLMs use the <b>Transformer</b> architecture. Its <b>attention mechanism</b> lets every token weigh how relevant every other token is, so "it" can point back to the right noun.','<b>Training</b> adjusts billions of weights by predicting masked/next tokens (slow, costly, done once). <b>Inference</b> uses the frozen weights to generate: predict one token, append it, repeat until done.'],
+flow:['Your text::You type a question','Tokens::Text is split into token IDs','Transformer layers::Attention links related tokens','Next-token odds::Model scores every possible next token','Response::One token is picked, appended, and the loop repeats'],
+code:'# Conceptual next-token loop (not a real model)\nwhile not done:\n    probs = model(tokens)        # inference\n    tokens.append(sample(probs)) # pick next token',
+ex:'Typing a question into a chatbot: the model never "looks up" an answer, it generates one token at a time.',
+take:['LLMs predict the next token.','Attention relates tokens to each other.','Training builds weights; inference uses them.']},
+{t:'OpenAI and Other LLM APIs',intro:'Your Python app talks to a model over HTTPS.',
+p:['An <b>API</b> is a contract for software-to-software communication. Python sends an HTTPS request with JSON (model, messages, settings) and receives JSON back.','An <b>API key</b> authenticates you; keep it in an environment variable, never in code. <b>Temperature</b> controls randomness; <b>max tokens</b> caps output length.','Common errors: 401 (bad key), 429 (rate limit: retry with backoff), 5xx (provider problem).'],
+flow:['Python app','HTTPS request','LLM server','JSON response','Your app'],demo:'api',
+code:'from openai import OpenAI\nclient = OpenAI()  # reads OPENAI_API_KEY\nr = client.chat.completions.create(\n    model="gpt-4o-mini", temperature=0.3, max_tokens=200,\n    messages=[{"role":"user","content":"Explain APIs"}])\nprint(r.choices[0].message.content)',
+ex:'A support tool that sends each customer email to an LLM and gets a draft reply back.',
+take:['Request in, JSON out.','Protect API keys.','Handle 429 with retries.']},
+{t:'OpenRouter',intro:'One API, many models.',
+p:['<b>OpenRouter</b> is a gateway exposing hundreds of models from many providers through one OpenAI-compatible API.','Benefits: switch models by changing one string, compare price and speed, and fall back if a provider is down. Pricing and availability vary per model, so check the current model list.'],
+flow:['Your request','OpenRouter gateway','GPT / Claude / Gemini / DeepSeek','Response'],demo:'router',
+code:'from openai import OpenAI\nclient = OpenAI(base_url="https://openrouter.ai/api/v1",\n                api_key=OPENROUTER_API_KEY)\nr = client.chat.completions.create(\n    model="anthropic/claude-sonnet-4.5",  # swap freely\n    messages=[{"role":"user","content":"Hi"}])',
+ex:'A product that tries a cheap model first and a stronger one for hard questions.',
+take:['One interface, many providers.','Change the model string to switch.','Check live pricing.']},
+{t:'Hugging Face',intro:'The open-source home of AI models.',
+p:['<b>Hugging Face</b> hosts the <b>Model Hub</b> (pretrained models), <b>Datasets</b>, the <b>Transformers</b> Python library, hosted <b>inference</b> services and <b>Spaces</b> (shareable demo apps).','A <b>pretrained model</b> is already trained, so you download and use it or fine-tune it instead of training from scratch.'],
+flow:['Model Hub','Datasets','Transformers library','Your app','Spaces demo'],
+code:'from transformers import pipeline\nclf = pipeline("sentiment-analysis")\nprint(clf("I love learning GenAI"))',
+ex:'Running a free sentiment model locally on customer reviews.',
+take:['Hub = models + datasets.','Transformers loads them in a few lines.','Spaces share demos.']},
+{t:'Prompt Engineering',intro:'Instructions are the interface.',
+p:['<b>Prompt engineering</b> is writing inputs that reliably produce the output you need. Useful parts: <b>role</b>, <b>task</b>, <b>context</b>, <b>constraints</b>, <b>output format</b>.','<b>Zero-shot</b> = no examples. <b>Few-shot</b> = include examples. <b>Chain-of-thought</b> = ask the model to reason step by step on hard problems.'],
+flow:['Basic prompt::A vague request','Role::Say who the model should act as','Task + context::State the job and background','Constraints::Set limits and rules','Output format::Define the exact shape of the answer'],demo:'prompt',
+code:'prompt = f"""You are a {role}.\nTask: {task}\nContext: {ctx}\nConstraints: {rules}\nFormat: {fmt}"""',
+ex:'Turning "summarize this" into a precise, formatted brief.',
+take:['Be specific.','Examples steer style.','Structure beats vague requests.']},
+{t:'Tokens and Context Windows',intro:'Models read pieces of words, not letters.',
+p:['A <b>token</b> is a chunk of text, often a word or part of one. <b>Tokenization</b> splits text into tokens, and each token maps to an ID.','The <b>context window</b> is the maximum tokens (input + output) a model handles at once. Overflow means older content is cut or the call fails, so trim and summarize history.'],
+flow:['Raw text::A sentence arrives','Tokenizer::Split into word/subword pieces','Token IDs::Each piece becomes a number','Context window::Tokens fill a fixed budget','Model::Reads the window, writes new tokens'],demo:'tok',
+code:'import tiktoken\nenc = tiktoken.get_encoding("cl100k_base")\nprint(len(enc.encode("Tokenization matters")))',
+ex:'A chat app summarizing old messages to stay inside the window.',
+take:['Cost and limits are counted in tokens.','Input and output share the window.','Manage context deliberately.']},
+{t:'Embeddings',intro:'Meaning as coordinates.',
+p:['An <b>embedding</b> converts text into a vector of numbers (often hundreds to thousands of dimensions) so similar meanings land near each other.','<b>Cosine similarity</b> measures the angle between vectors: near 1 = similar direction, near 0 = unrelated. Embeddings power RAG retrieval.'],
+flow:['Sentence::I love dogs.','Embedding model::Text goes into an encoder','Vector::Becomes a list of numbers','Vector space::Similar meanings sit close together','Cosine score::Angle between vectors measures similarity'],demo:'emb',
+code:'import numpy as np\ncos = lambda a,b: a@b/(np.linalg.norm(a)*np.linalg.norm(b))\nprint(cos(v_dogs, v_puppies))',
+ex:'Finding help articles that match a question even with different wording.',
+take:['Text becomes vectors.','Close vectors = similar meaning.','Cosine similarity compares them.']},
+{t:'Vector Databases',intro:'Storage built for similarity.',
+p:['A <b>vector database</b> stores embeddings with <b>metadata</b> and finds nearest neighbours fast. Normal databases match exact values; vector databases match by closeness.','<b>Indexes</b> (e.g. HNSW) avoid comparing against every vector. Examples: <b>Pinecone</b> (managed), <b>Chroma</b> (simple, local), <b>FAISS</b> (library), <b>Qdrant</b> and <b>Weaviate</b> (open-source servers).'],
+flow:['Text chunk','Embedding','Vector DB (+metadata)','Query vector','Top matches'],
+code:'import chromadb\ncol = chromadb.Client().create_collection("docs")\ncol.add(ids=["1"], documents=["Car insurance policy"])\nprint(col.query(query_texts=["protect my vehicle"], n_results=1))',
+ex:'Company knowledge base searched by meaning.',
+take:['Stores vectors plus metadata.','Indexes make search fast.','Retrieval feeds RAG.']},
+{t:'Semantic Search',intro:'Search by meaning, not by matching words.',
+p:['<b>Keyword search</b> needs shared words. <b>Semantic search</b> embeds the query and documents, then ranks by similarity score.','Used in help centers, e-commerce, code search and RAG.'],
+flow:['Query::How can I protect my vehicle?','Embed query::Query becomes a vector','Compare::Similarity against stored vectors','Rank::Highest scores come first','Top results::Best matches returned'],demo:'search',
+code:'q = embed("How can I protect my vehicle?")\nscores = [cos(q, d) for d in doc_vectors]\nbest = sorted(zip(scores, docs), reverse=True)[:3]',
+ex:'"Protect my vehicle" finding "Automobile coverage".',
+take:['Embed query, compare, rank.','Works without exact words.','Scores are relative.']},
+{t:'Structured Outputs',intro:'Turn free text into data your code can trust.',
+p:['<b>Structured output</b> makes the model return data in a fixed format, usually <b>JSON</b> matching a <b>schema</b>. Validation (e.g. <b>Pydantic</b>) checks types so your app does not crash on surprises.'],
+flow:['Free text::Ada is 36 and lives in London','LLM::Asked to follow a schema','JSON::Output matches the format','Validation::Pydantic checks the types','App::Your code uses clean data'],demo:'json',
+code:'from pydantic import BaseModel\nclass Person(BaseModel):\n    name: str\n    age: int\n    city: str\nresult = Person.model_validate_json(llm_text)',
+ex:'Extracting invoice fields into a database row.',
+take:['Schemas make output predictable.','Validate before using.','JSON connects LLMs to code.']},
+{t:'Function and Tool Calling',intro:'The model asks, your code acts.',
+p:['With <b>tool calling</b> you describe functions (name, parameters). The model can reply with a <b>tool call</b> (function + arguments) instead of text. Your code runs it, returns the result, and the model writes the final answer.','The LLM never executes anything itself.'],
+flow:['User::What is 250 x 40?','LLM::Decides a calculator is needed','Tool call::Emits function name + arguments','Your code::Runs the calculator','Result 10000::Returned to the model','Final answer::Model writes the reply'],demo:'tool',
+code:'tools=[{"type":"fun
