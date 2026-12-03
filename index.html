@@ -174,4 +174,176 @@ take:['Schemas make output predictable.','Validate before using.','JSON connects
 {t:'Function and Tool Calling',intro:'The model asks, your code acts.',
 p:['With <b>tool calling</b> you describe functions (name, parameters). The model can reply with a <b>tool call</b> (function + arguments) instead of text. Your code runs it, returns the result, and the model writes the final answer.','The LLM never executes anything itself.'],
 flow:['User::What is 250 x 40?','LLM::Decides a calculator is needed','Tool call::Emits function name + arguments','Your code::Runs the calculator','Result 10000::Returned to the model','Final answer::Model writes the reply'],demo:'tool',
-code:'tools=[{"type":"fun
+code:'tools=[{"type":"function","function":{"name":"multiply",\n  "parameters":{"type":"object","properties":{"a":{"type":"number"},"b":{"type":"number"}}}}}]\n# model returns tool_call -> run multiply(250, 40) -> send 10000 back',
+ex:'Weather lookup, database queries, booking APIs.',
+take:['Model chooses a tool and arguments.','Your code executes it.','Result returns to the model.']}
+];
+
+/* ===== Demo renderers (return HTML; init wires events) ===== */
+const DEMOS={
+api:()=>`<p>Simulated request (no real call, no key needed).</p><div class="row"><label>Temperature <input id="tmp" type="number" min="0" max="2" step="0.1" value="0.7" style="width:90px"></label><button class="btn" id="go">Send request</button></div><pre id="out">Waiting...</pre>`,
+router:()=>`<div class="row" id="mods">${['GPT','Claude','Gemini','DeepSeek'].map(m=>`<button class="btn ghost">${m}</button>`).join('')}</div><pre id="out">Pick a model to route a request.</pre>`,
+prompt:()=>`<input id="p0" placeholder="Basic prompt, e.g. Explain embeddings"><input id="p1" placeholder="Role (e.g. patient teacher)"><input id="p2" placeholder="Task"><input id="p3" placeholder="Context"><input id="p4" placeholder="Constraints"><input id="p5" placeholder="Output format"><pre id="out">Your improved prompt appears here.</pre><p class="note">This only assembles a prompt. No model is called and no AI response is simulated.</p>`,
+tok:()=>`<label>Context window (tokens) <input id="cl" type="range" min="10" max="100" value="40"></label><textarea id="tx" rows="2" aria-label="Sentence to tokenize">Tokenization splits unbelievable sentences into pieces.</textarea><div id="out"></div><div class="mt"><i id="mi"></i></div><div id="mt" class="intro"></div><p class="note">Educational approximation: pieces and IDs are illustrative, not from a real model tokenizer.</p>`,
+emb:()=>`<svg id="sp" viewBox="0 0 400 220" style="width:100%;background:#fff;border:1px solid rgba(99,102,241,.28);border-radius:10px"></svg><pre id="out"></pre><p class="note">Vectors are hand-made for illustration; real embeddings come from a model.</p>`,
+search:()=>`<input id="q" value="How can I protect my vehicle?"><button class="btn" id="go">Compare</button><div id="out"></div><p class="note">Keyword scores are computed by word overlap. Semantic scores are illustrative, not from a model.</p>`,
+json:()=>`<input id="n" value="Ada Lovelace"><input id="a" type="number" value="36"><input id="c" value="London"><pre id="out"></pre><p class="note">Fields are validated by type in the browser, as a schema would do.</p>`,
+tool:()=>`<input id="q" value="What is 250 multiplied by 40?"><button class="btn" id="go">Ask assistant</button><div id="out" style="margin-top:10px"></div>`
+};
+const SEARCH_DOCS=[['Car insurance policy',.82],['Vehicle protection plans',.91],['Automobile coverage',.88],['Stock market news',.08]];
+const VEC={'I love dogs.':[.9,.8,.1],'I really like puppies.':[.85,.9,.15],'The stock market is falling.':[.1,.05,.95]};
+const cosv=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)/(Math.hypot(...a)*Math.hypot(...b));
+const calc=(a,b,op)=>({'*':a*b,'+':a+b,'-':a-b,'/':b?a/b:NaN}[op]);
+
+const INIT={
+api(r){$('#go',r).onclick=async()=>{const o=$('#out',r);o.textContent='POST /v1/chat/completions ...';await sleep(500);
+const t=$('#tmp',r).value;o.textContent=`POST /v1/chat/completions\nAuthorization: Bearer sk-...hidden\n{"model":"gpt-4o-mini","temperature":${t},"max_tokens":50}\n\n200 OK  (simulated)\n{"choices":[{"message":{"content":"APIs let software talk to software."}}]}`}},
+router(r){$$('#mods button',r).forEach(b=>b.onclick=async()=>{const o=$('#out',r);o.textContent='Request -> OpenRouter gateway ...';await sleep(500);o.textContent=`Gateway routed to ${b.textContent}\nmodel: "${b.textContent.toLowerCase()}/example-model"\n(illustrative routing, no real call)`})},
+prompt(r){const u=()=>{const v=i=>$('#p'+i,r).value.trim();const parts=[v(1)&&`Role: You are ${v(1)}.`,`Task: ${v(2)||v(0)||'(describe the task)'}`,v(3)&&`Context: ${v(3)}`,v(4)&&`Constraints: ${v(4)}`,v(5)&&`Output format: ${v(5)}`].filter(Boolean);$('#out',r).textContent=parts.join('\n')};$$('input',r).forEach(i=>i.oninput=u)},
+tok(r){const u=()=>{const w=$('#tx',r).value.match(/[A-Za-z]+|\d+|[^\sA-Za-z\d]/g)||[];let t=[];w.forEach(x=>{if(x.length>7)for(let i=0;i<x.length;i+=4)t.push(x.slice(i,i+4));else t.push(x)});
+$('#out',r).innerHTML=t.map(x=>`<span class="tok" title="Illustrative ID">${esc(x)} <small>#${tid(x)}</small></span>`).join('');const L=+$('#cl',r).value;$('#mi',r).style.width=Math.min(100,t.length/L*100)+'%';$('#mt',r).textContent=`${t.length} / ${L} tokens in this demo context window`+(t.length>L?' - OVERFLOW':'')};$('#tx',r).oninput=u;$('#cl',r).oninput=u;u()},
+emb(r){const k=Object.keys(VEC),pos=[[80,60],[110,90],[320,170]],s=$('#sp',r);
+s.innerHTML=k.map((x,i)=>`<circle cx="${pos[i][0]}" cy="${pos[i][1]}" r="9" fill="${i<2?'#0891b2':'#8b5cf6'}"><animate attributeName="r" values="7;11;7" dur="2s" repeatCount="indefinite"/></circle><text x="${pos[i][0]+12}" y="${pos[i][1]+4}" fill="#0f172a" font-size="11">${x}</text>`).join('');
+$('#out',r).textContent=k.map((x,i)=>`${x}  ->  [${VEC[x].join(', ')}]`).join('\n')+`\n\ncos(dogs, puppies) = ${cosv(VEC[k[0]],VEC[k[1]]).toFixed(2)}\ncos(dogs, stocks)  = ${cosv(VEC[k[0]],VEC[k[2]]).toFixed(2)}`},
+search(r){const u=()=>{const q=$('#q',r).value.toLowerCase().split(/\W+/).filter(Boolean);
+const rows=SEARCH_DOCS.map(([d,s])=>({d,s,k:d.toLowerCase().split(/\W+/).filter(w=>q.includes(w)).length}));
+const sec=(t,key,list)=>`<h4>${t}</h4>`+list.sort((a,b)=>b[key]-a[key]).map(x=>`<div class="hit">${x.d} <b style="float:right">${key==='k'?x.k+' word match(es)':x.s.toFixed(2)}</b></div>`).join('');
+$('#out',r).innerHTML=sec('Keyword matching','k',rows)+sec('Semantic matching (illustrative)','s',rows)};$('#go',r).onclick=u;u()},
+json(r){const u=()=>{const a=parseInt($('#a',r).value,10);const o={name:$('#n',r).value,age:Number.isNaN(a)?null:a,city:$('#c',r).value};$('#out',r).textContent=JSON.stringify(o,null,2)+(o.age===null?'\n// validation error: age must be an integer':'')};$$('input',r).forEach(i=>i.oninput=u);u()},
+tool(r){$('#go',r).onclick=async()=>{const o=$('#out',r),q=$('#q',r).value,n=q.match(/-?\d+(\.\d+)?/g)||[];
+const op=/multipl|times|\*|x/i.test(q)?'*':/plus|add|\+/i.test(q)?'+':/minus|subtract|-/i.test(q)?'-':/divid|\//i.test(q)?'/':null;
+const log=h=>{o.insertAdjacentHTML('beforeend',`<div class="hit fade">${h}</div>`)};o.innerHTML='';
+log('1. User: '+esc(q));await sleep(600);
+if(n.length<2||!op){log('2. No tool needed here (or arguments missing). Try: What is 250 multiplied by 40?');return}
+log('2. Assistant decides it needs the calculator tool');await sleep(700);
+const a=+n[0],b=+n[1];log(`3. Tool call: <code>calculator({"a":${a},"b":${b},"op":"${op}"})</code>`);await sleep(700);
+const v=calc(a,b,op);log(`4. JavaScript executes the operation (real code)`);await sleep(600);
+log(`5. Tool returns ${v}`);await sleep(600);log(`6. Final answer: <b>${a} ${op} ${b} = ${v}</b>`)}}
+};
+
+/* ===== Architecture + quiz data ===== */
+const ARCH=[['User','Person asking for something.','Starts every request.','A customer typing a question.'],
+['Frontend','The interface the user touches.','Collects input, shows output.','A web chat window.'],
+['Python backend','Server code orchestrating the work.','Holds secrets, calls models and tools.','FastAPI service.'],
+['Prompt engineering','Building clear model instructions.','Shapes quality and format.','System prompt + user question.'],
+['LLM API / OpenRouter','Network access to models.','Sends prompts, returns completions.','OpenAI API or OpenRouter.'],
+['LLM','The generative model.','Writes or reasons over text.','A GPT, Claude or Gemini model.'],
+['Embeddings','Vectors representing meaning.','Make text searchable by meaning (optional).','Embedding a help article.'],
+['Vector database','Stores and indexes vectors.','Finds nearest matches (optional).','Chroma, Qdrant, Pinecone.'],
+['Semantic search','Ranking by meaning.','Selects relevant documents (optional).','Top 3 policy passages.'],
+['Retrieved context','Found text added to the prompt.','Grounds answers in your data (RAG).','Policy paragraph inserted in the prompt.'],
+['Function / tool calling','Model requests code execution.','Lets AI act or fetch live data (optional).','Calculator, weather API.'],
+['Structured output','Validated JSON result.','Makes output safe for code.','Pydantic model.'],
+['Final response','What the user finally sees.','Delivers the result.','A formatted answer in the chat.']];
+const QUIZ=[['What does an LLM fundamentally do?',['Predict the next token','Store web pages','Compile code'],0,'LLMs generate text by predicting next tokens.'],
+['Which mechanism relates tokens to each other?',['Attention','Compression','Hashing'],0,'Attention weighs token relevance.'],
+['A 429 API error usually means:',['Rate limit','Bad key','Missing model'],0,'429 = too many requests; retry with backoff.'],
+['OpenRouter is best described as:',['A unified API gateway to many models','A vector DB','A tokenizer'],0,'One API for many providers.'],
+['Cosine similarity near 1 means vectors are:',['Pointing the same way','Orthogonal','Empty'],0,'Similar direction = similar meaning.'],
+['Who executes a tool call?',['Your application code','The LLM itself','The user'],0,'The model only requests the call.'],
+['Which is NOT a vector database/library?',['Pydantic','FAISS','Qdrant'],0,'Pydantic validates data.'],
+['Structured outputs help by:',['Making output predictable','Increasing temperature','Removing tokens'],0,'Schemas give consistent types.']];
+
+
+const D=[
+['Language is how people work, so a model that handles it makes software programmable in plain English.',['Trusting output as fact (hallucination).','Ignoring the context limit.'],['Training vs inference?','Training updates weights from data. Inference runs fixed weights to generate tokens.'],'Real apps wrap the model with retrieval, guardrails, logging and evaluation.','Write Python that appends tokens from a small lookup table to build a sentence, one token per loop.'],
+['Your app needs a reliable, authenticated way to use a model you do not host.',['Hard-coding the API key.','No retry on 429 errors.'],['How do you handle rate limits?','Catch 429, wait with exponential backoff and jitter, retry a limited number of times.'],'Keys live in environment variables or a secret manager; calls go through your backend with timeouts and logging.','Call any chat API from Python using an env-var key, and print the status, latency and token usage.'],
+['Models and prices change fast, so you want one integration that can swap providers.',['Assuming every model supports the same features.','Not checking current pricing.'],['Why use a gateway?','One API, easy model switching, fallbacks and price comparison.'],'Teams route cheap models to easy tasks and strong ones to hard tasks, with fallbacks on failure.','Make the model name a config value and compare two models on the same prompt.'],
+['Training from scratch is costly; shared pretrained models and datasets save months.',['Ignoring a model license.','Loading huge models on weak hardware.'],['Pretrained vs fine-tuned?','Pretrained is general. Fine-tuned is further trained on your task data.'],'Models are pinned by version, cached, and served from your own or a managed endpoint.','Run a pipeline on 5 sentences and record the labels it returns.'],
+['The same model gives very different results depending on how it is instructed.',['Vague tasks.','Changing many parts of a prompt at once.'],['Zero-shot vs few-shot?','Zero-shot gives no examples. Few-shot includes examples to show format and style.'],'Prompts are versioned, tested on evaluation sets and kept separate from code.','Take one weak prompt and improve it with role, context, constraints and format. Compare the results.'],
+['Cost, speed and limits are all measured in tokens, so you must manage them.',['Forgetting output tokens count.','Sending the entire chat history every time.'],['What happens when context overflows?','The request fails or old content is truncated. Trim or summarize history.'],'Apps count tokens before calling, trim history and cache repeated prefixes.','Count tokens for a 500-word text with a real tokenizer library and estimate the cost.'],
+['Computers cannot compare meaning directly; vectors make meaning measurable.',['Mixing embedding models in one index.','Not normalizing vectors when the metric expects it.'],['Why cosine similarity?','It compares direction, not length, so it measures semantic closeness.'],'Documents are chunked, embedded once, and stored; queries are embedded at request time.','Embed 5 sentences and print a similarity matrix.'],
+['Scanning every vector is too slow at scale; specialised indexes make search fast.',['Skipping metadata filters.','Choosing chunks that are too big or too small.'],['Exact vs approximate search?','Exact compares everything. Approximate indexes like HNSW trade a little accuracy for speed.'],'Indexes are rebuilt or updated on ingestion pipelines, with metadata for permissions and freshness.','Store 10 short texts in Chroma and query it with 3 different questions.'],
+['Users rarely use the exact words your documents use.',['Judging relevance by one query.','Returning low-score matches without a threshold.'],['Why combine keyword and semantic search?','Hybrid search catches exact terms (names, codes) and meaning together.'],'Production systems use hybrid search plus reranking, then pass top chunks to the LLM.','Build a 6-document search and compare keyword hits with embedding ranking.'],
+['Code needs predictable data, not paragraphs.',['Parsing free text with regex.','Not validating before use.'],['Why validate model JSON?','Models can return wrong types or missing fields. Validation prevents crashes and bad data.'],'Apps request a schema, validate with Pydantic, and retry or repair on failure.','Define a Pydantic model for a support ticket and validate sample JSON, valid and invalid.'],
+['It lets a model use live data and take real actions, not only talk.',['Running tool arguments without checking them.','Giving tools more permission than needed.'],['Who runs the tool?','Your application. The model only requests a call with arguments.'],'Tools are described by schemas, executed with validation, permissions and logging, and results are returned to the model.','Define a multiply tool, execute it from a dict of a tool call, and print the result.']
+];
+const deepWhy=i=>`<div class="panel"><h3>Why it matters to an AI engineer</h3><p>${esc(D[i][0])}</p></div>`;
+const deepMore=i=>{const d=D[i];return `<div class="panel"><h3>Common mistakes</h3><ul>${d[1].map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+<div class="panel"><h3>Interview question</h3><details><summary>${esc(d[2][0])}</summary><p>${esc(d[2][1])}</p></details></div>
+<div class="panel"><h3>In production</h3><p>${esc(d[3])}</p></div>
+<div class="panel"><h3>Hands-on assignment</h3><p>${esc(d[4])}</p></div>`};
+const tid=x=>[...x].reduce((h,c)=>(h*31+c.charCodeAt(0))%50000,7);
+const strip=h=>h.replace(/<[^>]+>/g,'');
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1800)};
+
+
+
+const G2=[
+[['Token','a chunk of text the model reads'],['Weights','learned numbers inside the model'],['Hallucination','a confident but wrong answer']],
+[['Endpoint','the URL you send requests to'],['JSON','a text format for structured data'],['Backoff','waiting longer between retries']],
+[['Gateway','one entry point to many services'],['Fallback','a backup model if one fails'],['Latency','time until the reply arrives']],
+[['Model card','a page describing a model and its limits'],['Fine-tuning','extra training on your own data'],['Checkpoint','saved model weights']],
+[['System prompt','standing instructions for the model'],['Few-shot','examples placed inside the prompt'],['Delimiter','markers that separate prompt parts']],
+[['Subword','part of a word used as a token'],['Context window','the most tokens one request can hold'],['Truncation','cutting text that does not fit']],
+[['Vector','a list of numbers'],['Dimension','how many numbers a vector has'],['Cosine similarity','closeness measured by angle']],
+[['Index','a structure that speeds up search'],['Metadata','extra fields such as source or date'],['ANN','approximate nearest-neighbour search']],
+[['Hybrid search','keyword plus semantic search'],['Reranker','reorders top results by relevance'],['Top-k','how many results you keep']],
+[['Schema','the required shape of the data'],['Pydantic','a Python library that validates data'],['Type','the kind of value, such as int or str']],
+[['Tool schema','describes a function to the model'],['Arguments','the inputs passed to the tool'],['Agent loop','model and tools repeating until done']]];
+const gloss=i=>`<div class="panel"><h3>Key terms</h3>${G2[i].map(t=>`<p style="margin:4px 0"><b>${esc(t[0])}</b>: ${esc(t[1])}</p>`).join('')}</div>`;
+
+/* ===== Rendering ===== */
+const VIEWS=[...CH.map((c,i)=>({t:c.t,k:'ch',i})),{t:'Master Architecture',k:'arch'},{t:'Knowledge Quiz',k:'quiz'}];
+function links(){$('#links').innerHTML=VIEWS.map((v,i)=>`<a data-i="${i}" class="${i===cur?'on':''} ${done[i]?'done':''}">${i<11?String(i+1).padStart(2,'0')+'.':''} ${v.t}</a>`).join('');
+$$('#links a').forEach(a=>a.onclick=()=>go(+a.dataset.i));
+const n=Object.keys(done).length,p=Math.round(n/VIEWS.length*100);$('#pb').style.width=p+'%';$('#pct').textContent=p+'% complete'}
+/* Looping "GIF-style" flow: a glowing packet travels node to node, forever. Format: "Name::what happens" */
+function flow(f){return `<div class="flow stage" id="fl"><i class="pk"></i>${f.map((x,i)=>{const [n,c]=x.split('::');return (i?'<span class="arrow">&rarr;</span>':'')+`<span class="node" data-c="${c||'Data reaches: '+n}">${n}</span>`}).join('')}</div><div class="cap" id="cap" aria-live="polite"></div><div class="row"><button class="btn ghost" id="fb">Prev step</button><button class="btn ghost" id="fp">Pause</button><button class="btn ghost" id="fn">Next step</button><button class="btn ghost" id="fr">Reset</button></div>`}
+let flowT=0;
+function startFlow(){const st=$('#fl');if(!st)return;const id=++flowT,n=$$('.node',st),pk=$('.pk',st),cap=$('#cap'),fp=$('#fp');let k=0,play=!reduce;
+const show=j=>{k=(j+n.length)%n.length;n.forEach(x=>x.classList.remove('lit'));const x=n[k],a=st.getBoundingClientRect(),b=x.getBoundingClientRect();
+pk.style.left=(b.left-a.left+b.width/2-7)+'px';pk.style.top=(b.top-a.top+b.height/2-7)+'px';x.classList.add('lit');cap.textContent=(k+1)+'. '+x.dataset.c};
+const setP=p=>{play=p;fp.textContent=p?'Pause':'Play'};setP(play);show(0);
+fp.onclick=()=>setP(!play);$('#fn').onclick=()=>{setP(false);show(k+1)};$('#fb').onclick=()=>{setP(false);show(k-1)};$('#fr').onclick=()=>{show(0);setP(!reduce)};
+(async()=>{while(id===flowT&&st.isConnected){await sleep(1200);if(play&&id===flowT)show(k+1)}})()}
+function chapter(i){const c=CH[i];return `<h2 class="ct">${String(i+1).padStart(2,'0')}. ${c.t}</h2><p class="intro">${c.intro}</p>
+<div class="panel"><h3>How it works</h3>${c.p.map(x=>`<p style="margin:8px 0">${x}</p>`).join('')}</div>
+${c.flow?`<div class="panel"><h3>Architecture</h3>${flow(c.flow)}</div>`:''}
+<div class="panel"><h3>Real-world example</h3><p>${c.ex}</p></div>${deepWhy(i)}
+<div class="panel"><h3>Python</h3><pre>${esc(c.code)}</pre></div>${deepMore(i)}
+${c.demo?`<div class="panel" id="demo"><h3>Try it</h3>${DEMOS[c.demo]()}</div>`:''}
+${gloss(i)}<div class="panel"><h3>Key takeaways</h3><ul>${c.take.map(x=>`<li>${x}</li>`).join('')}</ul></div>`}
+function arch(){return `<h2 class="ct">Master Architecture</h2><p class="intro">Tap a component. This is one illustrative application: embeddings, retrieval and tools are optional, and not every app uses every step.</p>
+<div class="panel"><div class="flow">${ARCH.map((a,i)=>(i?'<span class="arrow">&darr;</span>':'')+`<button class="node opt" style="width:auto" data-a="${i}">${a[0]}</button>`).join('')}</div></div>
+<div class="panel" id="info"><h3>Select a component</h3></div>`}
+function quiz(){const sc=store.get('gai-quiz',{});return `<h2 class="ct">Knowledge Quiz</h2><p class="intro">${QUIZ.length} questions (instant feedback). Progress is saved.</p>${QUIZ.map((q,i)=>`<div class="panel"><h3>${i+1}. ${q[0]}</h3>${q[1].map((o,j)=>`<button class="opt" data-q="${i}" data-o="${j}">${o}</button>`).join('')}<p class="intro" id="fb${i}"></p></div>`).join('')}<div class="panel" id="score"></div>`}
+function wireArch(){$$('[data-a]').forEach(b=>b.onclick=()=>{const a=ARCH[b.dataset.a];$('#info').innerHTML=`<h3>${a[0]}</h3><p><b>Definition:</b> ${a[1]}</p><p><b>Role:</b> ${a[2]}</p><p><b>Example:</b> ${a[3]}</p>`;$$('[data-a]').forEach(x=>x.classList.remove('lit'));b.classList.add('lit')})}
+function wireQuiz(){let s=store.get('gai-quiz',{});const upd=()=>{$('#score').innerHTML=`Score: <b>${Object.values(s).filter(Boolean).length}</b> / ${QUIZ.length} correct (${Object.keys(s).length} answered)`};
+$$('.opt[data-q]').forEach(b=>{const i=+b.dataset.q,j=+b.dataset.o;if(i in s&&j===QUIZ[i][2])b.classList.add('ok');
+b.onclick=()=>{if(i in s)return;const ok=j===QUIZ[i][2];s[i]=ok;store.set('gai-quiz',s);b.classList.add(ok?'ok':'no');$$(`[data-q="${i}"]`)[QUIZ[i][2]].classList.add('ok');$('#fb'+i).textContent=(ok?'Correct. ':'Not quite. ')+QUIZ[i][3];upd();if(Object.keys(s).length===QUIZ.length){done[cur]=1;store.set('gai-done',done);links()}}});upd()}
+function go(i){cur=Math.max(0,Math.min(VIEWS.length-1,i));store.set('gai-cur',cur);const v=VIEWS[cur],m=$('#main');
+m.innerHTML=`<div class="fade">${v.k==='ch'?chapter(v.i):v.k==='arch'?arch():quiz()}
+<div class="nav"><button class="btn ghost" id="pv" ${cur===0?'disabled':''}>Previous</button>${v.k==='quiz'?'':'<button class="btn" id="nx">'+(v.k==='arch'?'Go to quiz':'Complete & next')+'</button>'}</div></div>`;
+if(v.k==='ch'){const c=CH[v.i];if(c.demo)INIT[c.demo]($('#demo'))}if(v.k==='arch')wireArch();if(v.k==='quiz')wireQuiz();
+startFlow();
+$('#pv').onclick=()=>go(cur-1);const nx=$('#nx');if(nx)nx.onclick=()=>{if(!done[cur])toast('Chapter complete: '+VIEWS[cur].t);done[cur]=1;store.set('gai-done',done);go(cur+1)};
+links();$('#side').classList.remove('open');scrollTo({top:0})}
+
+/* ===== Hero effects: particles, brain nodes, glow ===== */
+const cv=$('#fx'),cx=cv.getContext('2d');let P=[];
+function sizeCv(){cv.width=innerWidth;cv.height=innerHeight;P=Array.from({length:Math.min(80,innerWidth/14)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4}))}
+function tick(){cx.clearRect(0,0,cv.width,cv.height);P.forEach((p,i)=>{p.x=(p.x+p.vx+cv.width)%cv.width;p.y=(p.y+p.vy+cv.height)%cv.height;cx.fillStyle='rgba(8,145,178,.6)';cx.fillRect(p.x,p.y,2,2);
+for(let j=i+1;j<P.length;j++){const q=P[j],d=Math.hypot(p.x-q.x,p.y-q.y);if(d<110){cx.strokeStyle=`rgba(139,92,246,${.25*(1-d/110)})`;cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke()}}});if(!reduce)requestAnimationFrame(tick)}
+sizeCv();addEventListener('resize',sizeCv);tick();
+(function brain(){const g=$('#bn'),pts=[];for(let i=0;i<22;i++){const a=Math.random()*6.28,r=Math.sqrt(Math.random())*85;pts.push([150+Math.cos(a)*r*1.15,110+Math.sin(a)*r*.85])}
+let h='';pts.forEach((p,i)=>pts.slice(i+1).forEach(q=>{if(Math.hypot(p[0]-q[0],p[1]-q[1])<50)h+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}));
+pts.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5"><animate attributeName="opacity" values=".3;1;.3" dur="${1.5+Math.random()*2}s" repeatCount="indefinite"/></circle>`);g.innerHTML=h})();
+addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){const g=$('#glow');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px'}});
+
+
+/* ===== Welcome journey: chapter dots + skill progress ===== */
+const SKILLS={'LLM fundamentals':[0],'APIs and routing':[1,2],'Model hub':[3],'Prompting':[4],'Tokens and embeddings':[5,6],'Retrieval':[7,8],'Outputs and tools':[9,10]};
+function journey(){const n=CH.filter((c,i)=>done[i]).length;
+$('#jr').innerHTML=`<b>Your learning journey</b> <span class="intro">${n} of ${CH.length} chapters complete</span><div class="dots" aria-hidden="true">${CH.map((c,i)=>`<i class="${done[i]?'d':''}"></i>`).join('')}</div>`+
+Object.entries(SKILLS).map(([k,v])=>{const p=Math.round(v.filter(i=>done[i]).length/v.length*100);return `<div class="sk"><span>${k}</span><div class="bar"><i style="width:${p}%"></i></div></div>`}).join('')+
+`<p class="intro" style="margin-top:8px">${CH.length} hands-on assignments and ${CH.length} interview questions included.</p>`}
+journey();
+/* ===== Global controls ===== */
+$('#enter').onclick=()=>{$('#hero').style.display='none';$('#app').style.display='block';go(cur)};
+$('#top').onclick=()=>scrollTo({top:0});
+$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+$('#menu').onclick=()=>$('#side').classList.toggle('open');
+addEventListener('keydown',e=>{if($('#app').style.display!=='block'||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)});
+</script></body></html>
